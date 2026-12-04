@@ -44,19 +44,36 @@
 <body>
   <div id="app" class="app-shell bg-slate-50 flex flex-col">
     <!-- Top Header -->
-    <header class="bg-emerald-600 text-white px-4 pt-4 pb-3 flex items-center justify-between sticky top-0 z-20 shadow-sm">
-      <div class="flex items-center gap-2.5">
-        <div class="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center font-extrabold text-sm tracking-tight">3s</div>
-        <div>
-          <h1 class="font-bold text-base leading-tight">Sổ Thu Chi 3s</h1>
-          <div class="flex items-center gap-1.5 text-[11px] text-emerald-100">
-            <span class="w-2 h-2 rounded-full bg-lime-300"></span>
-            <span>Ghi chú & thống kê cá nhân</span>
+    <header class="bg-emerald-600 text-white px-4 pt-3.5 pb-3 sticky top-0 z-20 shadow-sm space-y-2.5">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center font-extrabold text-sm tracking-tight">3s</div>
+          <div>
+            <h1 class="font-bold text-base leading-tight">Sổ Thu Chi 3s</h1>
+            <div class="flex items-center gap-1.5 text-[11px] text-emerald-100">
+              <span class="w-2 h-2 rounded-full bg-lime-300"></span>
+              <span>Ghi chú & thống kê cá nhân</span>
+            </div>
           </div>
         </div>
+
+        <button v-if="!isCurrentMonth" @click="goToCurrentMonth()"
+          class="bg-amber-400 text-slate-900 px-2.5 py-1 rounded-xl text-[11px] font-extrabold shadow-sm active:scale-95">
+          Về tháng này
+        </button>
       </div>
 
-      <span class="bg-white/15 px-2.5 py-1 rounded-xl text-xs font-bold">Tháng {{ currentMonthLabel }}</span>
+      <!-- Month Filter Bar -->
+      <div class="bg-emerald-700/70 rounded-xl p-1 flex items-center justify-between gap-1">
+        <button @click="changeMonth(-1)" class="w-9 h-8 rounded-lg hover:bg-white/15 active:scale-90 flex items-center justify-center font-bold text-sm" aria-label="Tháng trước">◀</button>
+        <div class="flex items-center gap-1.5 relative">
+          <span class="text-xs font-extrabold tracking-wide">Tháng {{ selectedMonthLabel }}</span>
+          <span v-if="isCurrentMonth" class="text-[10px] bg-white/20 px-1.5 py-0.5 rounded-md font-semibold">Hiện tại</span>
+          <input type="month" :value="selectedMonthKey" @input="onPickMonth($event.target.value)"
+            class="absolute inset-0 opacity-0 cursor-pointer" aria-label="Chọn tháng" />
+        </div>
+        <button @click="changeMonth(1)" class="w-9 h-8 rounded-lg hover:bg-white/15 active:scale-90 flex items-center justify-center font-bold text-sm" aria-label="Tháng sau">▶</button>
+      </div>
     </header>
 
     <!-- Main Scrollable Content -->
@@ -66,19 +83,36 @@
         <!-- Hero Financial Card -->
         <div class="rounded-2xl p-4 text-white shadow-lg bg-gradient-to-br from-emerald-600 to-teal-700">
           <div class="flex items-center justify-between text-xs text-white/80 mb-1">
-            <span>Số dư khả dụng thực tế</span>
+            <span>Số dư khả dụng T{{ selectedMonthLabel }}</span>
             <span class="bg-white/15 px-2 py-0.5 rounded-full font-medium">Tiết kiệm: {{ formatShortVND(monthlySavingsGoal) }}</span>
           </div>
           <div class="text-3xl font-extrabold tracking-tight my-1">{{ formatVND(realAvailableBalance) }}</div>
 
+          <!-- Opening Balance Filter Chip (appears when previous period is positive or negative) -->
+          <div v-if="openingBalance !== 0"
+            class="mt-2.5 bg-black/15 rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-xs">
+            <div class="min-w-0">
+              <div class="text-[10px] text-white/75">Tài khoản đầu kỳ (từ các tháng trước)</div>
+              <div class="font-extrabold" :class="openingBalance > 0 ? 'text-lime-200' : 'text-rose-200'">
+                {{ openingBalance > 0 ? '+' : '' }}{{ formatVND(openingBalance) }}
+                <span class="text-[10px] font-medium text-white/75 ml-1">({{ openingBalance > 0 ? 'Dương' : 'Âm' }})</span>
+              </div>
+            </div>
+            <button @click="toggleOpeningBalance()"
+              class="shrink-0 px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold transition-all active:scale-95 border"
+              :class="includeOpeningBalance ? 'bg-white text-emerald-700 border-white' : 'bg-white/10 text-white/85 border-white/25'">
+              {{ includeOpeningBalance ? '👁 Đang tính' : '🙈 Đang ẩn' }}
+            </button>
+          </div>
+
           <div class="mt-3 pt-3 border-t border-white/15 grid grid-cols-2 gap-3">
             <div class="bg-white/10 rounded-xl p-2.5">
-              <div class="text-[11px] text-white/75">An toàn hôm nay</div>
-              <div class="text-base font-bold text-lime-200">{{ formatVND(safeToSpendDaily) }}</div>
-              <div class="text-[10px] text-white/65">Còn {{ remainingDays }} ngày trong tháng</div>
+              <div class="text-[11px] text-white/75">{{ isPastMonth ? 'Kết quả trong tháng' : 'An toàn mỗi ngày' }}</div>
+              <div class="text-base font-bold text-lime-200">{{ isPastMonth ? formatVND(monthNetActual) : formatVND(safeToSpendDaily) }}</div>
+              <div class="text-[10px] text-white/65">{{ isPastMonth ? 'Thu - Chi thực tế' : `Còn ${remainingDays} ngày trong tháng` }}</div>
             </div>
             <div class="bg-white/10 rounded-xl p-2.5">
-              <div class="text-[11px] text-white/75">Đã chi trong tháng</div>
+              <div class="text-[11px] text-white/75">Đã chi T{{ selectedMonthLabel }}</div>
               <div class="text-base font-bold text-rose-200">{{ formatVND(totalMonthExpenseAll) }}</div>
               <div class="text-[10px] text-white/65">Cố định: {{ formatShortVND(totalFixedExpense) }}</div>
             </div>
@@ -147,11 +181,11 @@
         <!-- Recent Transactions -->
         <div>
           <div class="flex items-center justify-between mb-2">
-            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500">Giao dịch gần đây</h2>
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500">Giao dịch T{{ selectedMonthLabel }} ({{ monthTransactions.length }})</h2>
             <button @click="activeTab = 'report'" class="text-xs font-semibold text-emerald-600">Xem thống kê →</button>
           </div>
-          <div v-if="transactions.length === 0" class="bg-white rounded-2xl p-6 text-center text-slate-400 text-sm border border-slate-100">
-            Chưa có giao dịch nào. Bấm nút <b>+</b> ở giữa để ghi chép trong 3 giây!
+          <div v-if="monthTransactions.length === 0" class="bg-white rounded-2xl p-6 text-center text-slate-400 text-sm border border-slate-100">
+            Chưa có giao dịch nào trong tháng {{ selectedMonthLabel }}. Bấm nút <b>+</b> ở giữa để ghi chép!
           </div>
           <div v-else class="bg-white rounded-2xl border border-slate-100 divide-y divide-slate-100 shadow-sm">
             <div v-for="tx in visibleTransactions" :key="tx.id"
@@ -181,9 +215,9 @@
                 </div>
               </div>
             </div>
-            <div v-if="transactions.length > 15" class="p-2.5 text-center">
+            <div v-if="monthTransactions.length > 15" class="p-2.5 text-center">
               <button @click="showAllTransactions = !showAllTransactions" class="text-xs font-bold text-emerald-600">
-                {{ showAllTransactions ? 'Thu gọn bớt' : `Xem tất cả (${transactions.length} giao dịch)` }}
+                {{ showAllTransactions ? 'Thu gọn bớt' : `Xem tất cả (${monthTransactions.length} giao dịch)` }}
               </button>
             </div>
           </div>
@@ -205,20 +239,20 @@
         <!-- 31-Day Visual Calendar Grid -->
         <div class="bg-white rounded-2xl p-3.5 border border-slate-100 shadow-sm">
           <div class="flex items-center justify-between text-xs mb-2.5">
-            <span class="font-bold text-slate-700">Lịch tháng {{ currentMonthLabel }}</span>
+            <span class="font-bold text-slate-700">Lịch tháng {{ selectedMonthLabel }}</span>
             <div class="flex items-center gap-3 text-[11px] text-slate-500">
               <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-500"></span> Thu cố định</span>
               <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-rose-500"></span> Chi cố định</span>
             </div>
           </div>
           <div class="grid grid-cols-7 gap-1.5 text-center">
-            <div v-for="day in 31" :key="day"
+            <div v-for="day in daysInSelectedMonth" :key="day"
               class="h-10 rounded-lg flex flex-col items-center justify-center text-xs relative border"
-              :class="day === todayDay ? 'bg-emerald-600 text-white font-extrabold border-emerald-600' : 'bg-slate-50 text-slate-700 border-slate-100'">
+              :class="isCurrentMonth && day === todayDay ? 'bg-emerald-600 text-white font-extrabold border-emerald-600' : 'bg-slate-50 text-slate-700 border-slate-100'">
               <span>{{ day }}</span>
               <div class="flex gap-0.5 mt-0.5">
-                <span v-if="hasFixedOnDay(day, 'income')" class="w-1.5 h-1.5 rounded-full" :class="day === todayDay ? 'bg-lime-300' : 'bg-emerald-500'"></span>
-                <span v-if="hasFixedOnDay(day, 'expense')" class="w-1.5 h-1.5 rounded-full" :class="day === todayDay ? 'bg-rose-200' : 'bg-rose-500'"></span>
+                <span v-if="hasFixedOnDay(day, 'income')" class="w-1.5 h-1.5 rounded-full" :class="isCurrentMonth && day === todayDay ? 'bg-lime-300' : 'bg-emerald-500'"></span>
+                <span v-if="hasFixedOnDay(day, 'expense')" class="w-1.5 h-1.5 rounded-full" :class="isCurrentMonth && day === todayDay ? 'bg-rose-200' : 'bg-rose-500'"></span>
               </div>
             </div>
           </div>
@@ -268,23 +302,154 @@
       <section v-if="activeTab === 'report'" class="p-4 space-y-4">
         <div class="flex items-center justify-between">
           <div>
-            <h2 class="text-lg font-extrabold text-slate-800">Thống kê & Hạn mức</h2>
-            <p class="text-xs text-slate-500">Chi tiêu cá nhân • Tháng {{ currentMonthLabel }}</p>
+            <h2 class="text-lg font-extrabold text-slate-800">Thống kê & Phân tích</h2>
+            <p class="text-xs text-slate-500">Chi tiêu cá nhân • Tháng {{ selectedMonthLabel }}</p>
           </div>
           <button @click="exportCSV" class="bg-slate-800 text-white text-xs font-bold px-3 py-2 rounded-xl shadow-sm active:scale-95">
             ⬇ Xuất CSV
           </button>
         </div>
 
+        <!-- Opening Balance Filter Bar in Report -->
+        <div v-if="openingBalance !== 0" class="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-sm flex items-center justify-between gap-2">
+          <div>
+            <div class="text-[11px] font-semibold text-slate-500">Tài khoản đầu kỳ (dư/âm từ tháng trước)</div>
+            <div class="text-sm font-extrabold mt-0.5" :class="openingBalance > 0 ? 'text-emerald-600' : 'text-rose-600'">
+              {{ openingBalance > 0 ? '+' : '' }}{{ formatVND(openingBalance) }}
+            </div>
+          </div>
+          <button @click="toggleOpeningBalance()"
+            class="px-3 py-1.5 rounded-xl text-xs font-bold border transition-all active:scale-95"
+            :class="includeOpeningBalance ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-slate-100 text-slate-600 border-slate-200'">
+            {{ includeOpeningBalance ? 'Đang hiện đầu kỳ' : 'Đang ẩn đầu kỳ' }}
+          </button>
+        </div>
+
         <!-- Quick Summary Row -->
         <div class="grid grid-cols-2 gap-2.5">
           <div class="bg-white rounded-2xl p-3.5 border border-slate-100 shadow-sm">
-            <div class="text-[11px] font-semibold text-slate-400">Tổng Thu dự kiến + phát sinh</div>
-            <div class="text-base font-extrabold text-emerald-600 mt-0.5">+{{ formatVND(totalFixedIncome + totalVariableIncome) }}</div>
+            <div class="text-[11px] font-semibold text-slate-400">Tổng Thu T{{ selectedMonthLabel }}</div>
+            <div class="text-base font-extrabold text-emerald-600 mt-0.5">+{{ formatVND(totalMonthIncomeAll) }}</div>
+            <div class="text-[10px] text-slate-400 mt-0.5">Dự kiến cố định: {{ formatShortVND(totalFixedIncome) }}</div>
           </div>
           <div class="bg-white rounded-2xl p-3.5 border border-slate-100 shadow-sm">
-            <div class="text-[11px] font-semibold text-slate-400">Tổng Chi đã ghi nhận</div>
+            <div class="text-[11px] font-semibold text-slate-400">Tổng Chi T{{ selectedMonthLabel }}</div>
             <div class="text-base font-extrabold text-rose-600 mt-0.5">-{{ formatVND(totalMonthExpenseAll) }}</div>
+            <div class="text-[10px] text-slate-400 mt-0.5">
+              Chênh lệch: <span :class="monthNetDisplay >= 0 ? 'text-emerald-600 font-bold' : 'text-rose-600 font-bold'">{{ monthNetDisplay >= 0 ? '+' : '' }}{{ formatShortVND(monthNetDisplay) }}</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Smart Insights Box -->
+        <div v-if="smartInsights.length" class="bg-gradient-to-br from-emerald-50 to-teal-50 rounded-2xl p-3.5 border border-emerald-200 space-y-2">
+          <div class="text-xs font-extrabold text-emerald-900 flex items-center gap-1.5">
+            <span>✨</span><span>Nhận xét thông minh T{{ selectedMonthLabel }}</span>
+          </div>
+          <div v-for="(ins, i) in smartInsights" :key="i" class="text-xs text-emerald-900/90 flex items-start gap-2 leading-relaxed">
+            <span class="shrink-0">{{ ins.icon }}</span>
+            <span>{{ ins.text }}</span>
+          </div>
+        </div>
+
+        <!-- SMART NOTE ANALYTICS -->
+        <div class="bg-white rounded-2xl p-4 border border-slate-100 shadow-sm space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-700">🔎 Thống kê theo nội dung ghi chú</h3>
+              <p class="text-[11px] text-slate-400">Gom nhóm tự động & tra cứu nhanh theo từ khóa</p>
+            </div>
+            <div class="flex bg-slate-100 p-0.5 rounded-lg text-[10px] font-bold shrink-0">
+              <button @click="noteAnalyticsScope = 'month'"
+                :class="noteAnalyticsScope === 'month' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500'"
+                class="px-2 py-1 rounded-md">Tháng này</button>
+              <button @click="noteAnalyticsScope = 'all'"
+                :class="noteAnalyticsScope === 'all' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500'"
+                class="px-2 py-1 rounded-md">Tất cả</button>
+            </div>
+          </div>
+
+          <!-- Keyword Search Input -->
+          <div class="relative">
+            <input v-model="noteSearchQuery" type="text" placeholder="Nhập từ khóa ghi chú (VD: cà phê, xăng, ăn sáng...)"
+              class="w-full bg-slate-50 border border-slate-200 rounded-xl pl-3 pr-16 py-2.5 text-xs font-semibold text-slate-800 focus:outline-none focus:border-emerald-500" />
+            <button v-if="noteSearchQuery" @click="noteSearchQuery = ''"
+              class="absolute right-2 top-1/2 -translate-y-1/2 text-[11px] font-bold text-slate-400 hover:text-slate-600 px-2 py-1">
+              Xóa ✕
+            </button>
+          </div>
+
+          <!-- Search Results Summary -->
+          <div v-if="noteSearchQuery.trim()" class="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3 space-y-2">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-bold text-emerald-900">Khớp "{{ noteSearchQuery.trim() }}"</span>
+              <span class="font-extrabold text-emerald-700">{{ noteSearchStats.count }} giao dịch</span>
+            </div>
+            <div class="grid grid-cols-3 gap-1.5 text-center">
+              <div class="bg-white rounded-lg p-2">
+                <div class="text-[10px] text-slate-400">Tổng Chi</div>
+                <div class="text-xs font-extrabold text-rose-600">{{ formatShortVND(noteSearchStats.totalExpense) }}</div>
+              </div>
+              <div class="bg-white rounded-lg p-2">
+                <div class="text-[10px] text-slate-400">Tổng Thu</div>
+                <div class="text-xs font-extrabold text-emerald-600">{{ formatShortVND(noteSearchStats.totalIncome) }}</div>
+              </div>
+              <div class="bg-white rounded-lg p-2">
+                <div class="text-[10px] text-slate-400">TB / lần</div>
+                <div class="text-xs font-extrabold text-slate-800">{{ formatShortVND(noteSearchStats.avgAmount) }}</div>
+              </div>
+            </div>
+            <!-- Matching Transactions List -->
+            <div v-if="noteSearchResults.length" class="max-h-48 overflow-y-auto divide-y divide-emerald-100 bg-white rounded-xl border border-emerald-100">
+              <div v-for="tx in noteSearchResults" :key="tx.id" @click="editTransaction(tx)"
+                class="px-2.5 py-2 flex items-center justify-between text-xs cursor-pointer hover:bg-slate-50">
+                <div class="min-w-0 pr-2">
+                  <div class="font-bold text-slate-800 truncate">{{ tx.note || tx.category }}</div>
+                  <div class="text-[10px] text-slate-400">{{ tx.category }} • {{ formatDateShort(tx.date) }}</div>
+                </div>
+                <span class="font-extrabold shrink-0" :class="tx.type === 'income' ? 'text-emerald-600' : 'text-rose-600'">
+                  {{ tx.type === 'income' ? '+' : '-' }}{{ formatVND(tx.amount) }}
+                </span>
+              </div>
+            </div>
+            <div v-else class="text-xs text-slate-500 text-center py-1">Không tìm thấy giao dịch nào chứa từ khóa này.</div>
+          </div>
+
+          <!-- Auto-Grouped Notes Ranking -->
+          <div v-else class="space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-semibold text-slate-400">Top ghi chú nổi bật (chạm để xem chi tiết)</span>
+              <div class="flex gap-1 text-[10px] font-bold">
+                <button @click="noteSortBy = 'amount'" :class="noteSortBy === 'amount' ? 'text-emerald-700 underline' : 'text-slate-400'">Theo tiền</button>
+                <span class="text-slate-300">|</span>
+                <button @click="noteSortBy = 'count'" :class="noteSortBy === 'count' ? 'text-emerald-700 underline' : 'text-slate-400'">Theo số lần</button>
+              </div>
+            </div>
+
+            <div v-if="groupedNoteStats.length === 0" class="text-xs text-slate-400 text-center py-3">
+              Chưa có giao dịch để phân tích ghi chú.
+            </div>
+            <div v-else class="space-y-2">
+              <div v-for="g in groupedNoteStats.slice(0, 8)" :key="g.key"
+                @click="noteSearchQuery = g.label"
+                class="bg-slate-50 hover:bg-emerald-50/60 border border-slate-100 rounded-xl p-2.5 cursor-pointer transition-all active:scale-[0.99]">
+                <div class="flex items-center justify-between gap-2 text-xs">
+                  <div class="flex items-center gap-2 min-w-0">
+                    <span class="text-base leading-none">{{ getCategoryIcon(g.topCategory) }}</span>
+                    <div class="min-w-0">
+                      <div class="font-bold text-slate-800 truncate">{{ g.label }}</div>
+                      <div class="text-[10px] text-slate-400">{{ g.count }} lần • TB {{ formatShortVND(g.avg) }}/lần</div>
+                    </div>
+                  </div>
+                  <div class="text-right shrink-0">
+                    <div class="font-extrabold" :class="g.type === 'income' ? 'text-emerald-600' : 'text-slate-800'">
+                      {{ g.type === 'income' ? '+' : '-' }}{{ formatVND(g.total) }}
+                    </div>
+                    <div v-if="g.type === 'expense' && g.percent > 0" class="text-[10px] text-slate-400">{{ g.percent }}% tổng chi</div>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -852,11 +1017,74 @@
     createApp({
       setup() {
         const now = new Date();
-        const currentMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-        const currentMonthLabel = `${now.getMonth() + 1}/${now.getFullYear()}`;
+        const currentYear = now.getFullYear();
+        const currentMonthNum = now.getMonth() + 1;
+        const currentMonthKey = `${currentYear}-${String(currentMonthNum).padStart(2, '0')}`;
         const todayDay = now.getDate();
-        const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-        const remainingDays = Math.max(1, daysInMonth - todayDay + 1);
+
+        const selectedYear = ref(currentYear);
+        const selectedMonth = ref(currentMonthNum);
+        const selectedMonthKey = computed(() => `${selectedYear.value}-${String(selectedMonth.value).padStart(2, '0')}`);
+        const selectedMonthLabel = computed(() => `${String(selectedMonth.value).padStart(2, '0')}/${selectedYear.value}`);
+        const isCurrentMonth = computed(() => selectedMonthKey.value === currentMonthKey);
+        const isPastMonth = computed(() => selectedMonthKey.value < currentMonthKey);
+        const daysInSelectedMonth = computed(() => new Date(selectedYear.value, selectedMonth.value, 0).getDate());
+        const remainingDays = computed(() => {
+          if (selectedMonthKey.value < currentMonthKey) return 1;
+          if (selectedMonthKey.value > currentMonthKey) return daysInSelectedMonth.value;
+          return Math.max(1, daysInSelectedMonth.value - todayDay + 1);
+        });
+
+        const includeOpeningBalance = ref(localStorage.getItem('stc3s_include_opening') !== '0');
+        const toggleOpeningBalance = () => {
+          includeOpeningBalance.value = !includeOpeningBalance.value;
+          localStorage.setItem('stc3s_include_opening', includeOpeningBalance.value ? '1' : '0');
+          showToast(includeOpeningBalance.value ? 'Đang tính cả tài khoản đầu kỳ' : 'Đã ẩn tài khoản đầu kỳ');
+        };
+
+        const changeMonth = (delta) => {
+          let m = selectedMonth.value + delta;
+          let y = selectedYear.value;
+          while (m < 1) { m += 12; y -= 1; }
+          while (m > 12) { m -= 12; y += 1; }
+          selectedMonth.value = m;
+          selectedYear.value = y;
+          showAllTransactions.value = false;
+        };
+
+        const onPickMonth = (val) => {
+          if (!val || !/^\d{4}-\d{2}$/.test(val)) return;
+          const [y, m] = val.split('-').map(Number);
+          selectedYear.value = y;
+          selectedMonth.value = m;
+          showAllTransactions.value = false;
+        };
+
+        const goToCurrentMonth = () => {
+          selectedYear.value = currentYear;
+          selectedMonth.value = currentMonthNum;
+          showAllTransactions.value = false;
+        };
+
+        const getDefaultDateForSelectedMonth = () => {
+          if (isCurrentMonth.value) return new Date().toISOString().slice(0, 10);
+          const day = Math.min(todayDay, daysInSelectedMonth.value);
+          return `${selectedMonthKey.value}-${String(day).padStart(2, '0')}`;
+        };
+
+        const noteAnalyticsScope = ref('month');
+        const noteSearchQuery = ref('');
+        const noteSortBy = ref('amount');
+
+        const normalizeText = (str) => {
+          return String(str || '')
+            .normalize('NFD')
+            .replace(/[̀-ͯ]/g, '')
+            .replace(/đ/g, 'd')
+            .replace(/Đ/g, 'D')
+            .toLowerCase()
+            .trim();
+        };
 
         const activeTab = ref('home');
         const transactions = ref([]);
@@ -873,8 +1101,11 @@
         let toastTimer = null;
 
         const showAllTransactions = ref(false);
+        const monthTransactions = computed(() =>
+          transactions.value.filter(t => (t.date || '').slice(0, 7) === selectedMonthKey.value)
+        );
         const visibleTransactions = computed(() =>
-          showAllTransactions.value ? transactions.value : transactions.value.slice(0, 15)
+          showAllTransactions.value ? monthTransactions.value : monthTransactions.value.slice(0, 15)
         );
 
         const entryModal = ref({
@@ -1025,7 +1256,17 @@
           }
         });
 
-        // Computations
+        // Computations (filtered by selectedMonthKey)
+        const openingBalance = computed(() => {
+          return transactions.value
+            .filter(t => (t.date || '').slice(0, 7) < selectedMonthKey.value)
+            .reduce((sum, t) => sum + (t.type === 'income' ? Number(t.amount || 0) : -Number(t.amount || 0)), 0);
+        });
+
+        const appliedOpeningBalance = computed(() =>
+          includeOpeningBalance.value ? openingBalance.value : 0
+        );
+
         const totalFixedIncome = computed(() =>
           fixedItems.value.filter(f => f.type === 'income').reduce((s, i) => s + Number(i.amount || 0), 0)
         );
@@ -1035,23 +1276,38 @@
         );
 
         const totalVariableIncome = computed(() =>
-          transactions.value.filter(t => t.type === 'income' && !t.isFixedConfirmed).reduce((s, t) => s + t.amount, 0)
+          monthTransactions.value.filter(t => t.type === 'income' && !t.isFixedConfirmed).reduce((s, t) => s + t.amount, 0)
         );
 
         const totalVariableExpense = computed(() =>
-          transactions.value.filter(t => t.type === 'expense' && !t.isFixedConfirmed).reduce((s, t) => s + t.amount, 0)
+          monthTransactions.value.filter(t => t.type === 'expense' && !t.isFixedConfirmed).reduce((s, t) => s + t.amount, 0)
+        );
+
+        const totalMonthIncomeAll = computed(() =>
+          monthTransactions.value.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0)
         );
 
         const totalMonthExpenseAll = computed(() =>
-          transactions.value.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0)
+          monthTransactions.value.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0)
+        );
+
+        const monthNetActual = computed(() =>
+          totalMonthIncomeAll.value - totalMonthExpenseAll.value
+        );
+
+        const monthNetDisplay = computed(() =>
+          appliedOpeningBalance.value + monthNetActual.value
         );
 
         const realAvailableBalance = computed(() => {
-          return (totalFixedIncome.value + totalVariableIncome.value) - totalFixedExpense.value - monthlySavingsGoal.value - totalVariableExpense.value;
+          if (isPastMonth.value) {
+            return appliedOpeningBalance.value + monthNetActual.value;
+          }
+          return appliedOpeningBalance.value + (totalFixedIncome.value + totalVariableIncome.value) - totalFixedExpense.value - monthlySavingsGoal.value - totalVariableExpense.value;
         });
 
         const safeToSpendDaily = computed(() => {
-          return Math.max(0, Math.floor(realAvailableBalance.value / remainingDays));
+          return Math.max(0, Math.floor(realAvailableBalance.value / remainingDays.value));
         });
 
         const activeCategories = computed(() =>
@@ -1080,14 +1336,14 @@
         );
 
         const isFixedConfirmedThisMonth = (item) =>
-          Array.isArray(item.confirmedMonths) && item.confirmedMonths.includes(currentMonthKey);
+          Array.isArray(item.confirmedMonths) && item.confirmedMonths.includes(selectedMonthKey.value);
 
         const hasFixedOnDay = (day, type) =>
           fixedItems.value.some(f => Number(f.dayOfMonth) === day && f.type === type);
 
         const budgetProgress = computed(() => {
           return expenseCategories.value.map(cat => {
-            const spent = transactions.value
+            const spent = monthTransactions.value
               .filter(t => t.type === 'expense' && t.category === cat.name)
               .reduce((s, t) => s + t.amount, 0);
             const limit = Number(cat.limit || 0);
@@ -1098,7 +1354,7 @@
         const categoryBreakdown = computed(() => {
           const total = totalMonthExpenseAll.value || 1;
           return expenseCategories.value.map(cat => {
-            const spent = transactions.value
+            const spent = monthTransactions.value
               .filter(t => t.type === 'expense' && t.category === cat.name)
               .reduce((s, t) => s + t.amount, 0);
             return { name: cat.name, color: cat.color || '#10b981', spent, percent: Math.round((spent / total) * 100) };
@@ -1115,28 +1371,145 @@
           });
         });
 
+        // Smart Note Analytics Computations
+        const noteScopeTransactions = computed(() =>
+          noteAnalyticsScope.value === 'all' ? transactions.value : monthTransactions.value
+        );
+
+        const noteSearchResults = computed(() => {
+          const q = normalizeText(noteSearchQuery.value);
+          if (!q) return [];
+          return noteScopeTransactions.value.filter(t => {
+            const hay = normalizeText(`${t.note || ''} ${t.category || ''}`);
+            return hay.includes(q);
+          });
+        });
+
+        const noteSearchStats = computed(() => {
+          const list = noteSearchResults.value;
+          const totalExpense = list.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
+          const totalIncome = list.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0);
+          const totalAll = totalExpense + totalIncome;
+          return {
+            count: list.length,
+            totalExpense,
+            totalIncome,
+            avgAmount: list.length ? Math.round(totalAll / list.length) : 0
+          };
+        });
+
+        const groupedNoteStats = computed(() => {
+          const source = noteScopeTransactions.value;
+          const totalExpScope = source.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0) || 1;
+          const map = new Map();
+
+          source.forEach(t => {
+            const rawLabel = (t.note || '').replace(/^\[Định kỳ\]\s*/i, '').trim() || t.category || 'Khác';
+            const normKey = `${t.type}::${normalizeText(rawLabel)}`;
+            if (!map.has(normKey)) {
+              map.set(normKey, {
+                key: normKey,
+                type: t.type,
+                label: rawLabel,
+                count: 0,
+                total: 0,
+                topCategory: t.category || 'Khác'
+              });
+            }
+            const g = map.get(normKey);
+            g.count += 1;
+            g.total += Number(t.amount || 0);
+          });
+
+          const arr = Array.from(map.values()).map(g => ({
+            ...g,
+            avg: Math.round(g.total / g.count),
+            percent: g.type === 'expense' ? Math.round((g.total / totalExpScope) * 100) : 0
+          }));
+
+          if (noteSortBy.value === 'count') {
+            arr.sort((a, b) => (b.count - a.count) || (b.total - a.total));
+          } else {
+            arr.sort((a, b) => (b.total - a.total) || (b.count - a.count));
+          }
+          return arr;
+        });
+
+        const smartInsights = computed(() => {
+          const insights = [];
+          // 1. Compare with previous month
+          let pm = selectedMonth.value - 1;
+          let py = selectedYear.value;
+          if (pm < 1) { pm = 12; py -= 1; }
+          const prevMonthKey = `${py}-${String(pm).padStart(2, '0')}`;
+          const prevExp = transactions.value
+            .filter(t => t.type === 'expense' && (t.date || '').slice(0, 7) === prevMonthKey)
+            .reduce((s, t) => s + t.amount, 0);
+
+          if (prevExp > 0 && totalMonthExpenseAll.value > 0) {
+            const diff = totalMonthExpenseAll.value - prevExp;
+            const pct = Math.abs(Math.round((diff / prevExp) * 100));
+            if (diff > 0) {
+              insights.push({ icon: '📈', text: `Tổng chi tháng này đang cao hơn tháng ${String(pm).padStart(2, '0')}/${py} khoảng ${pct}% (+${formatVND(diff)}).` });
+            } else if (diff < 0) {
+              insights.push({ icon: '📉', text: `Bạn đang tiết kiệm hơn tháng ${String(pm).padStart(2, '0')}/${py} khoảng ${pct}% (giảm ${formatVND(Math.abs(diff))}).` });
+            }
+          }
+
+          // 2. Most frequent expense note this month
+          const expMonth = monthTransactions.value.filter(t => t.type === 'expense');
+          if (expMonth.length > 0) {
+            const freqMap = new Map();
+            expMonth.forEach(t => {
+              const lbl = (t.note || '').replace(/^\[Định kỳ\]\s*/i, '').trim() || t.category;
+              const k = normalizeText(lbl);
+              const cur = freqMap.get(k) || { label: lbl, count: 0, total: 0 };
+              cur.count += 1;
+              cur.total += t.amount;
+              freqMap.set(k, cur);
+            });
+            const byFreq = Array.from(freqMap.values()).sort((a, b) => (b.count - a.count) || (b.total - a.total));
+            if (byFreq[0] && byFreq[0].count >= 2) {
+              insights.push({
+                icon: '🔁',
+                text: `Ghi chú chi lặp lại nhiều nhất: "${byFreq[0].label}" (${byFreq[0].count} lần, tổng ${formatVND(byFreq[0].total)}).`
+              });
+            }
+            const largest = [...expMonth].sort((a, b) => b.amount - a.amount)[0];
+            if (largest) {
+              insights.push({
+                icon: '💡',
+                text: `Khoản chi lớn nhất tháng: "${largest.note || largest.category}" (${formatVND(largest.amount)} ngày ${formatDateShort(largest.date)}).`
+              });
+            }
+          }
+          return insights.slice(0, 3);
+        });
+
         const smartAlerts = computed(() => {
           const list = [];
-          fixedItems.value.forEach(item => {
-            if (!isFixedConfirmedThisMonth(item)) {
-              const diff = item.dayOfMonth - todayDay;
-              if (diff >= 0 && diff <= 3) {
-                list.push({
-                  level: item.type === 'expense' ? 'warn' : 'info',
-                  icon: item.type === 'expense' ? '⏰' : '🎉',
-                  title: item.type === 'expense' ? `Sắp đến hạn: ${item.name}` : `Sắp nhận: ${item.name}`,
-                  message: `Ngày ${item.dayOfMonth} (${diff === 0 ? 'hôm nay' : 'còn ' + diff + ' ngày'}) • Dự kiến ${formatVND(item.amount)}`
-                });
+          if (isCurrentMonth.value) {
+            fixedItems.value.forEach(item => {
+              if (!isFixedConfirmedThisMonth(item)) {
+                const diff = item.dayOfMonth - todayDay;
+                if (diff >= 0 && diff <= 3) {
+                  list.push({
+                    level: item.type === 'expense' ? 'warn' : 'info',
+                    icon: item.type === 'expense' ? '⏰' : '🎉',
+                    title: item.type === 'expense' ? `Sắp đến hạn: ${item.name}` : `Sắp nhận: ${item.name}`,
+                    message: `Ngày ${item.dayOfMonth} (${diff === 0 ? 'hôm nay' : 'còn ' + diff + ' ngày'}) • Dự kiến ${formatVND(item.amount)}`
+                  });
+                }
               }
-            }
-          });
+            });
+          }
           budgetProgress.value.forEach(b => {
             if (b.limit > 0 && b.ratio >= 80) {
               list.push({
                 level: 'danger',
                 icon: '🔥',
                 title: `Cảnh báo nhóm ${b.name}`,
-                message: `Đã dùng ${Math.round(b.ratio)}% ngân sách tháng (${formatShortVND(b.spent)}/${formatShortVND(b.limit)}).`
+                message: `Đã dùng ${Math.round(b.ratio)}% ngân sách T${selectedMonthLabel.value} (${formatShortVND(b.spent)}/${formatShortVND(b.limit)}).`
               });
             }
           });
@@ -1149,7 +1522,7 @@
           entryModal.value = {
             open: true, editingId: null, type: 'expense',
             rawAmount: '', category: defaultCat, note: '',
-            date: new Date().toISOString().slice(0, 10)
+            date: getDefaultDateForSelectedMonth()
           };
         };
 
@@ -1222,7 +1595,7 @@
             amount: Number(preset.amount || 0),
             category: preset.category,
             note: preset.label,
-            date: new Date().toISOString().slice(0, 10)
+            date: getDefaultDateForSelectedMonth()
           };
           transactions.value.unshift(newTx);
           saveAllData();
@@ -1458,15 +1831,16 @@
           const actual = Number(confirmFixedModal.value.actualAmount || item.amount);
           item.amount = actual;
           if (!Array.isArray(item.confirmedMonths)) item.confirmedMonths = [];
-          if (!item.confirmedMonths.includes(currentMonthKey)) item.confirmedMonths.push(currentMonthKey);
+          if (!item.confirmedMonths.includes(selectedMonthKey.value)) item.confirmedMonths.push(selectedMonthKey.value);
 
+          const fixedDay = Math.min(Number(item.dayOfMonth || 1), daysInSelectedMonth.value);
           transactions.value.unshift({
             id: 'tx_' + Date.now(),
             type: item.type,
             amount: actual,
             category: item.type === 'income' ? (incomeCategories.value[0]?.name || 'Lương') : (expenseCategories.value[1]?.name || 'Hóa đơn'),
             note: `[Định kỳ] ${item.name}`,
-            date: new Date().toISOString().slice(0, 10),
+            date: `${selectedMonthKey.value}-${String(fixedDay).padStart(2, '0')}`,
             isFixedConfirmed: true
           });
           saveAllData();
@@ -1477,7 +1851,7 @@
         // Export & Backup
         const exportCSV = () => {
           const header = ['Ngày', 'Loại', 'Phân loại', 'Số tiền (VNĐ)', 'Ghi chú'];
-          const rows = transactions.value.map(t => [
+          const rows = monthTransactions.value.map(t => [
             t.date,
             t.type === 'income' ? 'Thu' : 'Chi',
             t.category,
@@ -1489,7 +1863,7 @@
           const url = URL.createObjectURL(blob);
           const a = document.createElement('a');
           a.href = url;
-          a.download = `so-thu-chi-ca-nhan-${currentMonthKey}.csv`;
+          a.download = `so-thu-chi-ca-nhan-${selectedMonthKey.value}.csv`;
           a.click();
           URL.revokeObjectURL(url);
         };
@@ -1575,13 +1949,19 @@
         };
 
         return {
-          activeTab, currentMonthLabel, todayDay, remainingDays,
+          activeTab, selectedMonthKey, selectedMonthLabel, isCurrentMonth, isPastMonth,
+          daysInSelectedMonth, todayDay, remainingDays,
+          changeMonth, onPickMonth, goToCurrentMonth,
+          openingBalance, includeOpeningBalance, toggleOpeningBalance,
+          monthTransactions, monthNetActual, monthNetDisplay,
+          noteAnalyticsScope, noteSearchQuery, noteSortBy,
+          noteSearchResults, noteSearchStats, groupedNoteStats, smartInsights,
           oldDataRaw, hasOldDataAvailable, oldDataSummary, migrateOldData, dismissOldDataBanner,
           transactions, fixedItems, sortedFixedItems,
           monthlySavingsGoal, expenseCategories, incomeCategories, quickPresets,
           emojiPalette, colorPalette, toast,
           entryModal, fixedModal, confirmFixedModal, presetModal, categoryModal,
-          totalFixedIncome, totalVariableIncome, totalFixedExpense, totalMonthExpenseAll,
+          totalFixedIncome, totalVariableIncome, totalFixedExpense, totalMonthIncomeAll, totalMonthExpenseAll,
           realAvailableBalance, safeToSpendDaily,
           activeCategories, currentManagedCategories, parsedEntryAmount, smartAmountSuggestions,
           budgetProgress, categoryBreakdown, donutSegments, smartAlerts,
