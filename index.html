@@ -455,9 +455,15 @@
 
               <!-- Waste & Anomaly Findings -->
               <div class="space-y-2">
-                <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 flex items-center justify-between">
+                <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 flex items-center justify-between gap-2 flex-wrap">
                   <span>🔍 Phát hiện lãng phí & bất thường</span>
-                  <span v-if="aiFinancialReport.wasteItems.length" class="text-rose-600">{{ aiFinancialReport.wasteItems.length }} điểm chú ý</span>
+                  <div class="flex items-center gap-1.5">
+                    <span v-if="aiFinancialReport.excludedOffsetCount > 0"
+                      class="normal-case font-semibold text-[10px] px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-200">
+                      Đã loại {{ aiFinancialReport.excludedOffsetCount }} khoản cấn trừ
+                    </span>
+                    <span v-if="aiFinancialReport.wasteItems.length" class="text-rose-600">{{ aiFinancialReport.wasteItems.length }} điểm chú ý</span>
+                  </div>
                 </div>
                 <div v-if="aiFinancialReport.wasteItems.length === 0"
                   class="bg-emerald-50/70 border border-emerald-200 rounded-xl p-2.5 text-xs text-emerald-800 font-medium">
@@ -1959,11 +1965,14 @@
                 text: `Ghi chú chi lặp lại nhiều nhất: "${byFreq[0].label}" (${byFreq[0].count} lần, tổng ${formatVND(byFreq[0].total)}).`
               });
             }
-            const largest = [...expMonth].sort((a, b) => b.amount - a.amount)[0];
-            if (largest) {
+            const unrecoveredLargest = [...expMonth]
+              .map(t => ({ ...t, netAmount: getUnrecoveredExpenseAmount(t) }))
+              .filter(t => t.netAmount > 0)
+              .sort((a, b) => b.netAmount - a.netAmount)[0];
+            if (unrecoveredLargest) {
               insights.push({
                 icon: '💡',
-                text: `Khoản chi lớn nhất tháng: "${largest.note || largest.category}" (${formatVND(largest.amount)} ngày ${formatDateShort(largest.date)}).`
+                text: `Khoản chi lớn nhất tháng: "${unrecoveredLargest.note || unrecoveredLargest.category}" (${formatVND(unrecoveredLargest.netAmount)} ngày ${formatDateShort(unrecoveredLargest.date)}).`
               });
             }
           }
@@ -2008,19 +2017,24 @@
           const varCap = Math.max(1, safeCap - baseFixedExpense);
           const varUsedPct = safeCap > 0 ? Math.round((totalVariableExpense.value / varCap) * 100) : 0;
 
-          // --- Waste & Anomaly Detection ---
+          // --- Waste & Anomaly Detection (exclude reasonably offset expenses) ---
           const wasteItems = [];
           const varExpenses = monthTransactions.value.filter(t => t.type === 'expense' && !t.isFixedConfirmed);
+          const netVarExpenses = varExpenses
+            .map(t => ({ ...t, netAmount: getUnrecoveredExpenseAmount(t) }))
+            .filter(t => t.netAmount > 0);
+          const excludedOffsetCount = monthTransactions.value
+            .filter(t => t.type === 'expense' && getUnrecoveredExpenseAmount(t) === 0).length;
           const totalExpBase = totalMonthExpenseAll.value || 1;
 
           // 1. "Latte Effect": small/medium recurring expenses >= 3 times
           const latteMap = new Map();
-          varExpenses.forEach(t => {
+          netVarExpenses.forEach(t => {
             const lbl = (t.note || '').trim() || t.category || 'Khác';
             const k = normalizeText(lbl);
             const cur = latteMap.get(k) || { label: lbl, count: 0, total: 0 };
             cur.count += 1;
-            cur.total += t.amount;
+            cur.total += t.netAmount;
             latteMap.set(k, cur);
           });
           const latteList = Array.from(latteMap.values())
@@ -2039,45 +2053,60 @@
             });
           }
 
-          // 2. Outlier / Big Spike single transaction
-          if (varExpenses.length >= 3) {
-            const avgVar = totalVariableExpense.value / varExpenses.length;
-            const outliers = varExpenses
-              .filter(t => t.amount >= avgVar * 2.5 && t.amount >= 200000)
-              .sort((a, b) => b.amount - a.amount);
+          // 2. Outlier / Big Spike single transaction (excluding reasonably offset expenses)
+          if (netVarExpenses.length >= 3) {
+            const totalNetVar = netVarExpenses.reduce((s, t) => s + t.netAmount, 0);
+            const avgVar = totalNetVar / netVarExpenses.length;
+            const outliers = netVarExpenses
+              .filter(t => t.netAmount >= avgVar * 2.5 && t.netAmount >= 200000)
+              .sort((a, b) => b.netAmount - a.netAmount);
             if (outliers.length > 0) {
               const big = outliers[0];
-              const mult = (big.amount / Math.max(1, avgVar)).toFixed(1);
+              const mult = (big.netAmount / Math.max(1, avgVar)).toFixed(1);
               wasteItems.push({
                 tag: 'Chi đột biến',
                 icon: '⚡',
-                title: `"${big.note || big.category}" (${formatVND(big.amount)})`,
+                title: `"${big.note || big.category}" (${formatVND(big.netAmount)})`,
                 detail: `Ngày ${formatDateShort(big.date)} — cao gấp ${mult}x mức chi trung bình/lần trong tháng.`,
-                amount: big.amount,
+                amount: big.netAmount,
                 filterQuery: big.note || big.category
               });
             }
           }
 
-          // 3. Budget Pace Alert (burning category limit faster than month elapsed)
+          // Net unrecovered spend per category in current month
+          const curNetCatMap = new Map();
+          monthTransactions.value
+            .filter(t => t.type === 'expense')
+            .forEach(t => {
+              const netAmt = getUnrecoveredExpenseAmount(t);
+              if (netAmt > 0) curNetCatMap.set(t.category, (curNetCatMap.get(t.category) || 0) + netAmt);
+            });
+
+          // 3. Budget Pace Alert (burning category limit faster than month elapsed, using net unrecovered spend)
           if (isCurrentMonth.value && timeProgressPct < 90) {
             const paceRisks = budgetProgress.value
-              .filter(b => b.limit > 0 && b.ratio >= 60 && b.ratio > timeProgressPct * 1.6)
-              .sort((a, b) => (b.ratio - timeProgressPct) - (a.ratio - timeProgressPct));
+              .map(b => {
+                const netSpent = curNetCatMap.get(b.name) || 0;
+                const netRatio = b.limit > 0 ? (netSpent / b.limit) * 100 : 0;
+                return { ...b, netSpent, netRatio };
+              })
+              .filter(b => b.limit > 0 && b.netRatio >= 60 && b.netRatio > timeProgressPct * 1.6)
+              .sort((a, b) => (b.netRatio - timeProgressPct) - (a.netRatio - timeProgressPct));
             if (paceRisks.length > 0) {
               const b = paceRisks[0];
               wasteItems.push({
                 tag: 'Đốt ngân sách',
                 icon: '🔥',
-                title: `Nhóm ${b.icon} ${b.name} (${Math.round(b.ratio)}% hạn mức)`,
-                detail: `Mới qua ${timeProgressPct}% tháng đã dùng ${formatShortVND(b.spent)}/${formatShortVND(b.limit)}.`,
-                amount: b.spent,
+                title: `Nhóm ${b.icon} ${b.name} (${Math.round(b.netRatio)}% hạn mức)`,
+                detail: `Mới qua ${timeProgressPct}% tháng đã dùng ${formatShortVND(b.netSpent)}/${formatShortVND(b.limit)}.`,
+                amount: b.netSpent,
                 filterQuery: b.name
               });
             }
           }
 
-          // 4. Month-over-Month Category Spike
+          // 4. Month-over-Month Category Spike (using net unrecovered spend)
           let pm = selectedMonth.value - 1;
           let py = selectedYear.value;
           if (pm < 1) { pm = 12; py -= 1; }
@@ -2085,12 +2114,16 @@
           const prevCatMap = new Map();
           transactions.value
             .filter(t => t.type === 'expense' && (t.date || '').slice(0, 7) === prevMonthKey)
-            .forEach(t => prevCatMap.set(t.category, (prevCatMap.get(t.category) || 0) + t.amount));
+            .forEach(t => {
+              const netAmt = getUnrecoveredExpenseAmount(t);
+              if (netAmt > 0) prevCatMap.set(t.category, (prevCatMap.get(t.category) || 0) + netAmt);
+            });
 
           const momSpikes = categoryBreakdown.value
             .map(c => {
+              const curNet = curNetCatMap.get(c.name) || 0;
               const prev = prevCatMap.get(c.name) || 0;
-              return { name: c.name, cur: c.spent, prev, diff: c.spent - prev };
+              return { name: c.name, cur: curNet, prev, diff: curNet - prev };
             })
             .filter(x => x.prev > 0 && x.cur >= x.prev * 1.5 && x.diff >= 300000)
             .sort((a, b) => b.diff - a.diff);
@@ -2176,6 +2209,7 @@
             fixedPressurePct,
             varUsedPct,
             meetsGoal: projectedNet >= monthlySavingsGoal.value,
+            excludedOffsetCount,
             wasteItems: wasteItems.slice(0, 4),
             recommendations: recommendations.slice(0, 3)
           };
@@ -2328,6 +2362,14 @@
               return { ...t, linkCount: links.length, alreadyLinkedToSelected };
             });
         });
+
+        const getUnrecoveredExpenseAmount = (t) => {
+          const amt = Number(t.amount || 0);
+          const links = recoveryLinksByExpenseId.value.get(t.id) || [];
+          if (!links.length) return amt;
+          const recovered = links.reduce((s, l) => s + Number(l.allocatedAmount || 0), 0);
+          return Math.max(0, amt - recovered);
+        };
 
         const getExpenseRecoveryBadge = (exp) => {
           if (!exp || exp.type !== 'expense') return null;
