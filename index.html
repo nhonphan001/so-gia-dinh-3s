@@ -197,10 +197,19 @@
                 </div>
                 <div class="min-w-0">
                   <div class="text-sm font-bold text-slate-800 truncate">{{ tx.note || tx.category }}</div>
-                  <div class="text-[11px] text-slate-400 flex items-center gap-1.5">
+                  <div class="text-[11px] text-slate-400 flex items-center gap-1.5 flex-wrap">
                     <span>{{ tx.category }}</span>
                     <span>•</span>
                     <span>{{ formatDateShort(tx.date) }}</span>
+                    <span v-if="tx.type === 'expense' && getExpenseRecoveryBadge(tx)"
+                      class="px-1.5 py-0.5 rounded text-[10px] font-bold"
+                      :class="getExpenseRecoveryBadge(tx).status === 'profit' ? 'bg-emerald-100 text-emerald-700' : getExpenseRecoveryBadge(tx).status === 'even' ? 'bg-teal-100 text-teal-700' : 'bg-amber-100 text-amber-700'">
+                      🔗 {{ getExpenseRecoveryBadge(tx).status === 'profit' ? `Lãi +${formatShortVND(getExpenseRecoveryBadge(tx).net)}` : getExpenseRecoveryBadge(tx).status === 'even' ? 'Hoàn đủ' : `Thu ${formatShortVND(getExpenseRecoveryBadge(tx).recovered)}` }}
+                    </span>
+                    <span v-if="tx.type === 'income' && Array.isArray(tx.recoveryLinks) && tx.recoveryLinks.length"
+                      class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-sky-100 text-sky-700">
+                      🔗 Cấn trừ {{ tx.recoveryLinks.length }} khoản chi
+                    </span>
                   </div>
                 </div>
               </div>
@@ -208,7 +217,9 @@
                 <div class="text-sm font-extrabold" :class="tx.type === 'income' ? 'text-emerald-600' : 'text-slate-800'">
                   {{ tx.type === 'income' ? '+' : '-' }}{{ formatVND(tx.amount) }}
                 </div>
-                <div class="flex items-center justify-end gap-2 mt-0.5">
+                <div class="flex items-center justify-end gap-1.5 mt-0.5">
+                  <button v-if="tx.type === 'expense'" @click="openRecoveryModal(tx.id)" class="text-[11px] font-bold text-sky-600 hover:text-sky-700">Thu/Cấn trừ</button>
+                  <span v-if="tx.type === 'expense'" class="text-slate-200">|</span>
                   <button @click="editTransaction(tx)" class="text-[11px] font-bold text-emerald-600 hover:text-emerald-700">Sửa</button>
                   <span class="text-slate-200">|</span>
                   <button @click="deleteTransaction(tx.id)" class="text-[11px] text-slate-400 hover:text-rose-500">Xóa</button>
@@ -655,12 +666,18 @@
           <div class="flex items-center justify-between gap-2">
             <div>
               <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-800">💼 Thu hồi vốn & Lãi / Lỗ</h3>
-              <p class="text-[11px] text-slate-400">Liên kết khoản thu vào các khoản chi (VD: nhập hàng)</p>
+              <p class="text-[11px] text-slate-400">Cấn trừ thu – chi liên quan để tính lãi/lỗ thực tế</p>
             </div>
             <button @click="openRecoveryModal()"
               class="shrink-0 bg-emerald-600 text-white text-[11px] font-extrabold px-2.5 py-1.5 rounded-xl shadow-sm active:scale-95">
               + Thu hồi vốn
             </button>
+          </div>
+
+          <div class="bg-sky-50/70 border border-sky-200/80 rounded-xl p-2.5 text-[11px] text-sky-900 leading-relaxed">
+            <b>Diễn giải:</b> Báo cáo tự động cấn trừ các khoản thu và chi gắn với nhau để tính lãi/lỗ:
+            <span class="block mt-0.5 text-sky-800/90">• <i>VD1:</i> Nhập hàng đầu tháng và bán dần hàng hóa của lô nhập đó.</span>
+            <span class="block text-sky-800/90">• <i>VD2:</i> Đóng hóa đơn điện dùm và người khác trả lại tiền.</span>
           </div>
 
           <div class="flex items-center justify-between">
@@ -941,6 +958,21 @@
             class="col-span-2 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2.5 text-xs font-bold text-slate-700 focus:outline-none focus:border-emerald-500" />
           <input v-model="entryModal.note" type="text" placeholder="Ghi chú nhanh..."
             class="col-span-3 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:border-emerald-500" />
+        </div>
+
+        <!-- Link Corresponding Income Shortcut (when editing an Expense) -->
+        <div v-if="entryModal.editingId && entryModal.type === 'expense'"
+          class="bg-sky-50/80 border border-sky-200 rounded-2xl p-3 flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="text-xs font-extrabold text-sky-900">🔗 Khoản thu tương ứng (Cấn trừ Lãi/Lỗ)</div>
+            <div class="text-[11px] text-sky-800/80 truncate">
+              Nhập mới hoặc chọn khoản thu đã nhập (bán hàng, trả tiền dùm...)
+            </div>
+          </div>
+          <button type="button" @click="const eid = entryModal.editingId; entryModal.open = false; openRecoveryModal(eid)"
+            class="shrink-0 px-3 py-1.5 rounded-xl bg-sky-600 text-white text-xs font-extrabold active:scale-95">
+            + Thu / Chọn
+          </button>
         </div>
 
         <!-- Save Button -->
@@ -1236,56 +1268,101 @@
           </div>
         </div>
 
-        <!-- Step 2: Recovery Income Details -->
+        <div class="bg-sky-50 border border-sky-200 rounded-xl p-2.5 text-[11px] text-sky-900 leading-relaxed">
+          <b>Diễn giải:</b> Báo cáo thống kê sẽ cấn trừ các khoản thu gắn vào khoản chi này để tính lãi/lỗ thực tế
+          (<i>VD: nhập hàng đầu tháng rồi bán dần; hoặc đóng hóa đơn điện dùm và người khác trả lại</i>).
+        </div>
+
+        <!-- Step 2: Mode Switcher (New Income vs Pick Existing Income) -->
         <div class="space-y-2.5 pt-1 border-t border-slate-100">
-          <div class="text-xs font-extrabold text-slate-700">2. Số tiền thu hồi được (VNĐ)</div>
-          <input v-model.number="recoveryModal.amount" type="number" step="10000" placeholder="0"
-            class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xl font-extrabold text-emerald-600 focus:outline-none focus:border-emerald-500" />
-
-          <div v-if="recoverySelectedCost > 0" class="flex gap-1.5 flex-wrap">
-            <button @click="recoveryModal.amount = recoverySelectedCost"
-              class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-bold active:scale-95">Hòa vốn (100%)</button>
-            <button @click="recoveryModal.amount = Math.round(recoverySelectedCost * 1.1)"
-              class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 text-[11px] font-bold active:scale-95">+10% lãi</button>
-            <button @click="recoveryModal.amount = Math.round(recoverySelectedCost * 1.2)"
-              class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 text-[11px] font-bold active:scale-95">+20% lãi</button>
-            <button @click="recoveryModal.amount = Math.round(recoverySelectedCost * 1.3)"
-              class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 text-[11px] font-bold active:scale-95">+30% lãi</button>
+          <div class="flex bg-slate-100 p-1 rounded-xl text-xs font-bold">
+            <button @click="recoveryModal.mode = 'new'"
+              :class="recoveryModal.mode === 'new' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-600'"
+              class="flex-1 py-2 rounded-lg">➕ Nhập khoản thu mới</button>
+            <button @click="recoveryModal.mode = 'pick'"
+              :class="recoveryModal.mode === 'pick' ? 'bg-sky-600 text-white shadow-sm' : 'text-slate-600'"
+              class="flex-1 py-2 rounded-lg">📋 Chọn thu đã nhập</button>
           </div>
 
-          <div v-if="recoverySelectedCost > 0 && recoveryModal.amount > 0"
-            class="rounded-xl px-3 py-2 text-xs flex items-center justify-between border"
-            :class="recoveryPreviewProfit >= 0 ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-rose-50 border-rose-200 text-rose-800'">
-            <span class="font-bold">Dự kiến {{ recoveryPreviewProfit >= 0 ? 'Lãi' : 'Lỗ' }} đợt này:</span>
-            <span class="font-extrabold">
-              {{ recoveryPreviewProfit >= 0 ? '+' : '' }}{{ formatVND(recoveryPreviewProfit) }}
-              ({{ Math.round((recoveryPreviewProfit / recoverySelectedCost) * 100) }}%)
-            </span>
-          </div>
+          <template v-if="recoveryModal.mode === 'new'">
+            <div class="text-xs font-extrabold text-slate-700">2. Số tiền thu hồi được (VNĐ)</div>
+            <input v-model.number="recoveryModal.amount" type="number" step="10000" placeholder="0"
+              class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xl font-extrabold text-emerald-600 focus:outline-none focus:border-emerald-500" />
 
-          <div class="grid grid-cols-2 gap-2">
-            <div>
-              <label class="text-[11px] font-semibold text-slate-500">Ngày thu</label>
-              <input v-model="recoveryModal.date" type="date"
-                class="w-full mt-1 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 text-xs font-bold" />
+            <div v-if="recoverySelectedCost > 0" class="flex gap-1.5 flex-wrap">
+              <button @click="recoveryModal.amount = recoverySelectedCost"
+                class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-bold active:scale-95">Hòa vốn (100%)</button>
+              <button @click="recoveryModal.amount = Math.round(recoverySelectedCost * 1.1)"
+                class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 text-[11px] font-bold active:scale-95">+10% lãi</button>
+              <button @click="recoveryModal.amount = Math.round(recoverySelectedCost * 1.2)"
+                class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 text-[11px] font-bold active:scale-95">+20% lãi</button>
+              <button @click="recoveryModal.amount = Math.round(recoverySelectedCost * 1.3)"
+                class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 text-[11px] font-bold active:scale-95">+30% lãi</button>
             </div>
-            <div>
-              <label class="text-[11px] font-semibold text-slate-500">Danh mục thu</label>
-              <select v-model="recoveryModal.category"
-                class="w-full mt-1 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 text-xs font-bold">
-                <option v-for="c in incomeCategories" :key="c.name" :value="c.name">{{ c.icon }} {{ c.name }}</option>
-              </select>
+
+            <div v-if="recoverySelectedCost > 0 && recoveryModal.amount > 0"
+              class="rounded-xl px-3 py-2 text-xs flex items-center justify-between border"
+              :class="recoveryPreviewProfit >= 0 ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-rose-50 border-rose-200 text-rose-800'">
+              <span class="font-bold">Dự kiến {{ recoveryPreviewProfit >= 0 ? 'Lãi' : 'Lỗ' }} đợt này:</span>
+              <span class="font-extrabold">
+                {{ recoveryPreviewProfit >= 0 ? '+' : '' }}{{ formatVND(recoveryPreviewProfit) }}
+                ({{ Math.round((recoveryPreviewProfit / recoverySelectedCost) * 100) }}%)
+              </span>
             </div>
-          </div>
 
-          <input v-model="recoveryModal.note" type="text" placeholder="Ghi chú (VD: Bán hết lô hàng Tết...)"
-            class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs font-semibold focus:outline-none focus:border-emerald-500" />
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="text-[11px] font-semibold text-slate-500">Ngày thu</label>
+                <input v-model="recoveryModal.date" type="date"
+                  class="w-full mt-1 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 text-xs font-bold" />
+              </div>
+              <div>
+                <label class="text-[11px] font-semibold text-slate-500">Danh mục thu</label>
+                <select v-model="recoveryModal.category"
+                  class="w-full mt-1 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 text-xs font-bold">
+                  <option v-for="c in incomeCategories" :key="c.name" :value="c.name">{{ c.icon }} {{ c.name }}</option>
+                </select>
+              </div>
+            </div>
 
-          <button @click="saveRecoveryEntry"
-            :disabled="!recoveryModal.selectedExpenseIds.length || !(recoveryModal.amount > 0)"
-            class="w-full py-3 rounded-2xl bg-emerald-600 text-white font-extrabold text-sm shadow-lg active:scale-[0.98] disabled:opacity-40">
-            Lưu Thu hồi vốn & Cập nhật Lãi/Lỗ
-          </button>
+            <input v-model="recoveryModal.note" type="text" placeholder="Ghi chú (VD: Bán hàng, Trả lại tiền điện...)"
+              class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs font-semibold focus:outline-none focus:border-emerald-500" />
+
+            <button @click="saveRecoveryEntry"
+              :disabled="!recoveryModal.selectedExpenseIds.length || !(recoveryModal.amount > 0)"
+              class="w-full py-3 rounded-2xl bg-emerald-600 text-white font-extrabold text-sm shadow-lg active:scale-[0.98] disabled:opacity-40">
+              Lưu Thu hồi vốn & Cập nhật Lãi/Lỗ
+            </button>
+          </template>
+
+          <template v-else>
+            <input v-model="recoveryModal.pickSearch" type="text" placeholder="Tìm khoản thu đã nhập (VD: trả tiền điện, bán hàng...)"
+              class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold focus:outline-none focus:border-sky-500" />
+            <div v-if="recoveryPickCandidates.length === 0" class="p-4 text-center text-xs text-slate-400 bg-slate-50 rounded-xl">
+              Chưa có khoản thu nào phù hợp.
+            </div>
+            <div v-else class="max-h-56 overflow-y-auto border border-slate-200 rounded-xl divide-y divide-slate-100">
+              <div v-for="inc in recoveryPickCandidates" :key="inc.id"
+                class="px-3 py-2.5 flex items-center justify-between gap-2 text-xs hover:bg-slate-50">
+                <div class="min-w-0">
+                  <div class="font-bold text-slate-800 truncate">{{ inc.note || inc.category }}</div>
+                  <div class="text-[10px] text-slate-400">
+                    {{ inc.category }} • {{ formatDateShort(inc.date) }}
+                    <span v-if="inc.alreadyLinkedToSelected" class="text-emerald-600 font-bold"> • Đã gắn</span>
+                    <span v-else-if="inc.linkCount > 0" class="text-amber-600 font-semibold"> • Đang gắn {{ inc.linkCount }} khoản khác</span>
+                  </div>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                  <span class="font-extrabold text-emerald-600">+{{ formatShortVND(inc.amount) }}</span>
+                  <button @click="linkExistingIncomeToRecovery(inc)"
+                    :disabled="!recoveryModal.selectedExpenseIds.length || inc.alreadyLinkedToSelected"
+                    class="px-2.5 py-1.5 rounded-lg bg-sky-600 text-white text-[11px] font-bold active:scale-95 disabled:opacity-40">
+                    {{ inc.alreadyLinkedToSelected ? 'Đã gắn' : 'Chọn gắn' }}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </template>
         </div>
       </div>
     </div>
@@ -1383,7 +1460,11 @@
         ],
         transactions: [
           { id: 't1', type: 'expense', amount: 25000, category: 'Ăn uống', note: 'Cà phê sáng', date: today },
-          { id: 't2', type: 'expense', amount: 70000, category: 'Đi lại', note: 'Đổ xăng xe', date: today }
+          { id: 't2', type: 'expense', amount: 70000, category: 'Đi lại', note: 'Đổ xăng xe', date: today },
+          { id: 't_demo_nhap', type: 'expense', amount: 2000000, category: 'Mua sắm', note: 'Nhập lô hàng đầu tháng', date: today },
+          { id: 't_demo_ban1', type: 'income', amount: 2450000, category: 'Kinh doanh', note: 'Bán hàng của lô nhập', date: today, recoveryLinks: [{ expenseId: 't_demo_nhap', allocatedAmount: 2450000 }] },
+          { id: 't_demo_dien', type: 'expense', amount: 650000, category: 'Hóa đơn', note: 'Đóng hóa đơn điện dùm', date: today },
+          { id: 't_demo_dien_tra', type: 'income', amount: 650000, category: 'Thu khác', note: 'Người khác trả lại tiền điện', date: today, recoveryLinks: [{ expenseId: 't_demo_dien', allocatedAmount: 650000 }] }
         ]
       };
     }
@@ -1514,6 +1595,8 @@
           selectedExpenseIds: [],
           search: '',
           onlyCurrentMonth: false,
+          mode: 'new', // 'new' | 'pick'
+          pickSearch: '',
           amount: 0,
           category: 'Kinh doanh',
           note: '',
@@ -2230,6 +2313,36 @@
           Number(recoveryModal.value.amount || 0) - recoverySelectedCost.value
         );
 
+        const recoveryPickCandidates = computed(() => {
+          const q = normalizeText(recoveryModal.value.pickSearch);
+          const selectedSet = new Set(recoveryModal.value.selectedExpenseIds);
+          return transactions.value
+            .filter(t => t.type === 'income')
+            .filter(t => {
+              if (!q) return true;
+              return normalizeText(`${t.note || ''} ${t.category || ''}`).includes(q);
+            })
+            .map(t => {
+              const links = Array.isArray(t.recoveryLinks) ? t.recoveryLinks : [];
+              const alreadyLinkedToSelected = selectedSet.size > 0 && links.some(l => selectedSet.has(l.expenseId));
+              return { ...t, linkCount: links.length, alreadyLinkedToSelected };
+            });
+        });
+
+        const getExpenseRecoveryBadge = (exp) => {
+          if (!exp || exp.type !== 'expense') return null;
+          const links = recoveryLinksByExpenseId.value.get(exp.id) || [];
+          if (!links.length) return null;
+          const recovered = links.reduce((s, l) => s + l.allocatedAmount, 0);
+          const net = recovered - Number(exp.amount || 0);
+          return {
+            count: links.length,
+            recovered,
+            net,
+            status: net > 0 ? 'profit' : net === 0 ? 'even' : 'partial'
+          };
+        };
+
         const openRecoveryModal = (preselectExpenseId = null) => {
           const defaultCat = incomeCategories.value.find(c => c.name.toLowerCase().includes('kinh doanh'))?.name
             || incomeCategories.value[0]?.name || 'Thu khác';
@@ -2241,7 +2354,7 @@
             if (exp) {
               const already = (recoveryLinksByExpenseId.value.get(exp.id) || []).reduce((s, l) => s + l.allocatedAmount, 0);
               initialAmount = Math.max(0, Number(exp.amount || 0) - already) || Number(exp.amount || 0);
-              initialNote = `Thu hồi vốn: ${exp.note || exp.category}`;
+              initialNote = `Thu hồi: ${exp.note || exp.category}`;
             }
           }
           recoveryModal.value = {
@@ -2249,6 +2362,8 @@
             selectedExpenseIds: selectedIds,
             search: '',
             onlyCurrentMonth: false,
+            mode: 'new',
+            pickSearch: '',
             amount: initialAmount,
             category: defaultCat,
             note: initialNote,
@@ -2300,6 +2415,27 @@
           recoveryModal.value.open = false;
           expandedRecoveryExpenseId.value = selectedExpenses[0].id;
           showToast(`Đã ghi nhận thu hồi vốn +${formatVND(amount)}`);
+        };
+
+        const linkExistingIncomeToRecovery = (incomeTx) => {
+          const ids = recoveryModal.value.selectedExpenseIds;
+          if (!ids.length) {
+            showToast('Vui lòng chọn ít nhất 1 khoản chi ở bước 1 trước');
+            return;
+          }
+          const selectedSet = new Set(ids);
+          const selectedExpenses = transactions.value.filter(t => t.type === 'expense' && selectedSet.has(t.id));
+          if (!selectedExpenses.length) return;
+
+          const links = allocateRecoveryAmount(Number(incomeTx.amount || 0), selectedExpenses);
+          const idx = transactions.value.findIndex(t => t.id === incomeTx.id);
+          if (idx !== -1) {
+            transactions.value[idx] = { ...transactions.value[idx], recoveryLinks: links };
+            saveAllData();
+            recoveryModal.value.open = false;
+            expandedRecoveryExpenseId.value = selectedExpenses[0].id;
+            showToast(`Đã gắn khoản thu "${incomeTx.note || incomeTx.category}" (+${formatVND(incomeTx.amount)})`);
+          }
         };
 
         const unlinkRecoveryIncome = (incomeId, expenseId) => {
@@ -2782,7 +2918,8 @@
           noteAnalyticsScope, noteSearchQuery, noteSortBy, reportTypeFilter, activeBreakdownType, aiReportExpanded,
           recoveryReportScope, expandedRecoveryExpenseId, recoveryModal,
           capitalRecoveryReport, capitalRecoverySummary, recoveryCandidateExpenses, recoverySelectedCost, recoveryPreviewProfit,
-          openRecoveryModal, toggleRecoveryExpense, saveRecoveryEntry, unlinkRecoveryIncome,
+          recoveryPickCandidates, getExpenseRecoveryBadge,
+          openRecoveryModal, toggleRecoveryExpense, saveRecoveryEntry, linkExistingIncomeToRecovery, unlinkRecoveryIncome,
           noteSearchResults, noteSearchStats, groupedNoteStats, smartInsights, aiFinancialReport,
           oldDataRaw, hasOldDataAvailable, oldDataSummary, migrateOldData, dismissOldDataBanner,
           transactions, fixedItems, sortedFixedItems,
