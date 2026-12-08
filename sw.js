@@ -1,4 +1,4 @@
-const CACHE_NAME = 'so-gia-dinh-3s-v1';
+const CACHE_NAME = 'so-thu-chi-3s-v6';
 const ASSETS = ['/', '/index.html', '/manifest.json', '/icon.svg'];
 
 self.addEventListener('install', (event) => {
