@@ -189,10 +189,11 @@
           </div>
           <div v-else class="bg-white rounded-2xl border border-slate-100 divide-y divide-slate-100 shadow-sm">
             <div v-for="tx in visibleTransactions" :key="tx.id"
-              class="p-3 flex items-center justify-between gap-3">
+              class="p-3 flex items-center justify-between gap-3 border-l-4 transition-colors"
+              :class="tx.type === 'income' ? 'border-l-emerald-500 bg-emerald-50/20' : 'border-l-rose-400 bg-rose-50/25'">
               <div @click="editTransaction(tx)" class="flex items-center gap-3 min-w-0 flex-1 cursor-pointer active:opacity-70">
                 <div class="w-10 h-10 rounded-xl flex items-center justify-center text-lg shrink-0"
-                  :class="tx.type === 'income' ? 'bg-emerald-50' : 'bg-slate-100'">
+                  :class="tx.type === 'income' ? 'bg-emerald-100/80' : 'bg-rose-100/80'">
                   {{ getCategoryIcon(tx.category) }}
                 </div>
                 <div class="min-w-0">
@@ -214,7 +215,7 @@
                 </div>
               </div>
               <div class="text-right shrink-0">
-                <div class="text-sm font-extrabold" :class="tx.type === 'income' ? 'text-emerald-600' : 'text-slate-800'">
+                <div class="text-sm font-extrabold" :class="tx.type === 'income' ? 'text-emerald-600' : 'text-rose-600'">
                   {{ tx.type === 'income' ? '+' : '-' }}{{ formatVND(tx.amount) }}
                 </div>
                 <div class="flex items-center justify-end gap-1.5 mt-0.5">
@@ -593,7 +594,8 @@
             <div v-else class="space-y-2">
               <div v-for="g in groupedNoteStats.slice(0, 8)" :key="g.key"
                 @click="noteSearchQuery = g.label"
-                class="bg-slate-50 hover:bg-emerald-50/60 border border-slate-100 rounded-xl p-2.5 cursor-pointer transition-all active:scale-[0.99]">
+                class="hover:bg-emerald-50/60 border rounded-xl p-2.5 cursor-pointer transition-all active:scale-[0.99]"
+                :class="g.type === 'income' ? 'bg-emerald-50/40 border-emerald-100' : 'bg-rose-50/35 border-rose-100'">
                 <div class="flex items-center justify-between gap-2 text-xs">
                   <div class="flex items-center gap-2 min-w-0">
                     <span class="text-base leading-none">{{ getCategoryIcon(g.topCategory) }}</span>
@@ -603,7 +605,7 @@
                     </div>
                   </div>
                   <div class="text-right shrink-0">
-                    <div class="font-extrabold" :class="g.type === 'income' ? 'text-emerald-600' : 'text-slate-800'">
+                    <div class="font-extrabold" :class="g.type === 'income' ? 'text-emerald-600' : 'text-rose-600'">
                       {{ g.type === 'income' ? '+' : '-' }}{{ formatVND(g.total) }}
                     </div>
                     <div v-if="g.percent > 0" class="text-[10px] text-slate-400">
